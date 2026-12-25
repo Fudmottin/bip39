@@ -21,6 +21,12 @@ Point add_points(const Point& p1, const Point& p2) {
 
    boost_bigint lambda;
    if (p1.x == p2.x && p1.y == p2.y) {
+      if (p1.y == 0) {
+         // Point of order 2: doubling it gives the point at infinity
+         // (the tangent is vertical). Without this guard the
+         // denominator 2*y below would be zero and inv_mod would throw.
+         return Point{0, 0, true};
+      }
       // Point doubling
       lambda =
          mul_mod(add_mod(mul_mod(3, mul_mod(p1.x, p1.x)), 0), // 3*x^2 + a, a=0
@@ -42,7 +48,9 @@ Point add_points(const Point& p1, const Point& p2) {
 }
 
 Point double_point(const Point& pt) {
-   if (pt.infinity) {
+   if (pt.infinity || pt.y == 0) {
+      // Doubling infinity, or a point of order 2 (y == 0, vertical
+      // tangent), gives the point at infinity.
       return Point{0, 0, true};
    }
 

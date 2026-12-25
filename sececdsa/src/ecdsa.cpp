@@ -43,7 +43,10 @@ Signature ecdsa_sign(const boost_bigint& secret_key,
 bool ecdsa_verify(const Signature& sig, const Point& public_key,
                   const boost_bigint& message_hash) {
 
-   if (sig.r == 0 || sig.s == 0) {
+   // Range-check before inverting: inv_mod throws on a zero residue,
+   // and verification must return false (not throw) for out-of-range
+   // inputs such as s == N, which is 0 mod N.
+   if (sig.r == 0 || sig.r >= N || sig.s == 0 || sig.s >= N) {
       return false;
    }
 
