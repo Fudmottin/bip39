@@ -252,8 +252,10 @@ S₁ = Y₁ · Z₂³
 S₂ = Y₂ · Z₁³
 
 if U₁ = U₂:
-    if S₁ ≠ S₂: result is ∞
-    else: result is ∞ (same point added to itself = doubling)
+    if S₁ ≠ S₂: result is ∞ (the points are negatives of each other)
+    else: the points are equal — use the Jacobian **doubling** formulas
+           (addition and doubling are separate formulas; doubling is not
+           the same as addition with U₁ = U₂)
 else:
     H = U₂ − U₁
     R = S₂ − S₁
@@ -305,11 +307,18 @@ bit 1: result = 6G + 6G = 12G, then result = 12G + G = 13G
 2. r = R.x mod n              (x-coordinate of R, modulo group order)
 3. If r = 0: retry with different k
 4. s = k⁻¹ · (z + r · d) mod n
+   — every operation here is mod **n**, not mod p. In particular, do
+     not compute (z + r·d) mod p and then reduce mod n; that is not
+     the same value.
 5. If s = 0: retry with different k
 6. Signature = (r, s)
 ```
 
-**Normalization:** Sometimes s is replaced with n − s if s > n/2 (to ensure unique signatures).
+**Normalization (Bitcoin policy, not core ECDSA):** Bitcoin rejects
+signatures with `s > n/2`. Signers therefore replace `s` by `n − s` in
+that case, which is the other valid signature for the same `r`. This
+low-`s` rule removes ECDSA's inherent `(r, n − s)` malleability; it
+originated in BIP 62 and is enforced by Bitcoin Core (see §14).
 
 ---
 
@@ -322,7 +331,8 @@ bit 1: result = 6G + 6G = 12G, then result = 12G + G = 13G
 
 ### Algorithm:
 ```
-1. If r = 0 or s = 0: invalid
+1. If r = 0, r ≥ n, s = 0, or s ≥ n: invalid
+   (in practice Bitcoin also requires `s ≤ n/2`, see §14)
 2. w = s⁻¹ mod n
 3. u1 = z · w mod n
 4. u2 = r · w mod n
@@ -347,12 +357,16 @@ The verification checks that the signature was created correctly by verifying th
 ### Phase 2: Scalar Arithmetic (Day 3)
 - Implement mod n addition, multiplication
 - Implement mod n modular inverse (Fermat's Little Theorem with n)
-- Note: n is NOT prime, but since n is prime (the group order IS prime), Fermat's Little Theorem works for scalars too!
 
-Wait - let me correct that. The group order **n** is indeed prime. So modular inverses mod n also use Fermat's Little Theorem:
+The group order **n** is prime, so modular inverses mod n also use Fermat's Little Theorem:
 ```
 a⁻¹ mod n ≡ a^(n−2) mod n
 ```
+
+Do not mix the two moduli: point coordinates are reduced mod **p**,
+scalars (`d`, `k`, `r`, `s`, `u1`, `u2`) are reduced mod **n**. Reducing a
+scalar computation mod `p` first and only then mod `n` is not equivalent
+to reducing mod `n` directly.
 
 ### Phase 3: Point Addition (Day 4-5)
 - Implement affine point addition
@@ -391,24 +405,40 @@ a⁻¹ mod n ≡ a^(n−2) mod n
 ## 14. Bitcoin-Specific Details
 
 ### RFC 6979 (Deterministic ECDSA Nonces)
-Bitcoin uses **RFC 6979** to deterministically generate the nonce k from the secret key and message hash. This makes signatures reproducible without randomness.
+libsecp256k1's derandomized ECDSA uses **RFC 6979** to deterministically
+generate the nonce `k` from the secret key and the message hash, using an
+HMAC-DRBG seeded with `HMAC(x, 0x00)` and `HMAC(x, 0x01)` style inputs and
+rejection sampling for values outside `[1, n−1]`. This makes signatures
+reproducible and removes dependence on the RNG at signing time. (RFC 6979
+is generic DSA/ECDSA, not Bitcoin-specific; FIPS 186-5 §6.3.2 adopts the
+same procedure.)
 
-**RFC 6979 algorithm:**
-1. Hash the secret key and message using SHA-256
-2. Generate pseudorandom bits using HMAC-DRBG
-3. Use bits to derive k (rejecting values ≥ n)
+### Bitcoin ECDSA rules: DER and low-`s`
+These are Bitcoin network rules, not part of core ECDSA:
 
-### BIP 340 (Bitcoin's secp256k1 ECDSA)
-BIP 340 specifies:
-- Use RFC 6979 for nonce generation
-- Normalize s to be in [1, n/2] (if s > n/2, use n − s)
-- Signature is DER-encoded ASN.1
+- **Strict DER** ([BIP 66](https://github.com/bitcoin/bips/blob/master/bip-0066.mediawiki)):
+  signatures in transactions must be strict DER-encoded ASN.1
+  (`0x30` length `0x02` … `0x02` … plus a sighash byte, which is *not*
+  part of the DER encoding).
+- **Low-`s`** (proposed in [BIP 62](https://github.com/bitcoin/bips/blob/master/bip-0062.mediawiki),
+  enforced by Bitcoin Core): require `s ≤ n/2`; signers replace `s` by
+  `n − s` otherwise. This removes the `(r, n − s)` malleability of ECDSA.
 
-### Public Key Format
-A Bitcoin public key is a 65-byte DER-encoded ASN.1 structure:
-```
-30 44 02 20 <32-byte x> 02 21 04 <0x04 prefix><32-byte y>
-```
+### Public Key Encodings
+Public keys are **not** DER-encoded. They are raw curve-point encodings:
+
+- **Uncompressed:** 65 bytes — `0x04 ‖ x (32 bytes) ‖ y (32 bytes)`
+- **Compressed:** 33 bytes — `0x02` or `0x03` (indicating even/odd `y`)
+  followed by the 32-byte `x` coordinate.
+
+DER encoding applies to *signatures* in Bitcoin transactions, not keys.
+
+### BIP 340 — a different scheme, not ECDSA
+[BIP 340](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki)
+standardizes **Schnorr** signatures over secp256k1 (Taproot), with
+fixed 64-byte signatures and 32-byte x-only public keys. It does **not**
+specify RFC 6979, low-`s`, or DER — those belong to the ECDSA path
+above. Do not confuse the two.
 
 ---
 
@@ -416,14 +446,18 @@ A Bitcoin public key is a 65-byte DER-encoded ASN.1 structure:
 
 | Standard | Type | Link | Purpose |
 |----------|------|------|---------|
-| **SEC 2** | PDF | [secg.org/sec2-v2.pdf](https://www.secg.org/sec2-v2.pdf) | Curve parameters, field/scalar definitions |
-| **RFC 6979** | PDF | [datatracker.ietf.org/doc/html/rfc6979](https://datatracker.ietf.org/doc/html/rfc6979) | Deterministic ECDSA nonce generation |
-| **X.509 / DER** | PDF | [itu.int/rec/T-REC-X.690](https://www.itu.int/rec/T-REC-X.690) | DER encoding for signatures and keys |
-| **BIP 340** | Markdown | [github.com/bitcoin/bips/blob/master/bip-0340.mediawiki](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki) | Bitcoin's ECDSA specification |
+| **SEC 2** | PDF | [secg.org/sec2-v2.pdf](https://www.secg.org/sec2-v2.pdf) | Curve parameters: `p`, `a`, `b`, `G`, `n` |
+| **SEC 1** | PDF | [secg.org/sec1-v2.pdf](https://www.secg.org/sec1-v2.pdf) | ECDSA generation/verification; point encodings |
+| **FIPS 186-5** | PDF | [NIST.FIPS.186-5.pdf](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf) | ECDSA and deterministic ECDSA (§6.3.2, §6.4) |
+| **RFC 6979** | Text | [rfc-editor.org/rfc/rfc6979.txt](https://www.rfc-editor.org/rfc/rfc6979.txt) | Deterministic ECDSA nonce generation |
+| **FIPS 180-4** | PDF | [NIST.FIPS.180-4.pdf](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf) | SHA-256 |
+| **X.690** | ITU page | [itu.int/rec/T-REC-X.690/en](https://www.itu.int/rec/T-REC-X.690/en) | BER/CER/DER encoding (signatures, per BIP 66) |
+| **BIP 66** | Markdown | [bip-0066.mediawiki](https://github.com/bitcoin/bips/blob/master/bip-0066.mediawiki) | Strict DER signatures (deployed) |
+| **BIP 62** | Markdown | [bip-0062.mediawiki](https://github.com/bitcoin/bips/blob/master/bip-0062.mediawiki) | Low-`s` rule (draft; enforced by Bitcoin Core) |
+| **BIP 340** | Markdown | [bip-0340.mediawiki](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki) | Schnorr signatures — **not** ECDSA |
+| **libsecp256k1** | Repo | [github.com/bitcoin-core/secp256k1](https://github.com/bitcoin-core/secp256k1) | Reference implementation |
 
-**PDF Links:**
-- SEC 2: https://www.secg.org/sec2-v2.pdf
-- RFC 6979: https://datatracker.ietf.org/doc/html/rfc6979
+All links above were checked and resolve (not 404).
 
 ---
 
@@ -444,25 +478,34 @@ using boost_bigint = boost::multiprecision::cpp_int;
 ```
 
 ### Step 3: Define Constants
+Do **not** write these as `constexpr` hex literals with a `ULL` suffix:
+`cpp_int` is not a literal type, and 256-bit values overflow `ULL`.
+Declare them `extern const` in the header and define them once in a
+`.cpp` file — e.g. `p` arithmetically as `(1<<256) − (1<<32) − 977`, and
+`n`, `Gx`, `Gy` from four 64-bit limbs:
 ```cpp
-constexpr boost_bigint P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE1000003D1ULL;
-constexpr boost_bigint N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141ULL;
+// field.cpp
+boost_bigint from_limbs(std::array<unsigned long long, 4> limbs) {
+   boost_bigint value{0};
+   for (auto limb : limbs) value = (value << 64) | static_cast<boost_bigint>(limb);
+   return value;
+}
+const boost_bigint P = (boost_bigint{1} << 256) - (boost_bigint{1} << 32) - 977;
+const boost_bigint N = from_limbs({0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFEULL,
+                                   0xBAAEDCE6AF48A03BULL, 0xBFD25E8CD0364141ULL});
 ```
 
 ### Step 4: Implement Basic Operations
+Field operations are fixed mod `p` (scalar operations, §5, reduce mod `n`
+separately — see the warning in §11). For the inverse use `powm` from
+`<boost/multiprecision/integer.hpp>`; neither `modpow` nor `mod_inverse`
+exists in the installed Boost 1.92:
 ```cpp
-boost_bigint add_mod(boost_bigint a, boost_bigint b, boost_bigint mod) {
-    boost_bigint result = a + b;
-    return result % mod;
-}
-
-boost_bigint mul_mod(boost_bigint a, boost_bigint b, boost_bigint mod) {
-    return (a * b) % mod;
-}
-
-boost_bigint inv_mod(boost_bigint a, boost_bigint mod) {
-    // Fermat's Little Theorem: a^(mod-2) mod mod
-    return boost::multiprecision::modpow(a, mod - 2, mod);
+boost_bigint add_mod(const boost_bigint& a, const boost_bigint& b) { return (a + b) % P; }
+boost_bigint mul_mod(const boost_bigint& a, const boost_bigint& b) { return (a * b) % P; }
+boost_bigint inv_mod(const boost_bigint& a, const boost_bigint& mod) {
+    // Fermat's little theorem: mod is prime (p or n), so a^(mod-2) == a^-1 (mod mod)
+    return boost::multiprecision::powm(a % mod, mod - 2, mod);
 }
 ```
 
@@ -476,20 +519,21 @@ struct Point {
 Point add_points(const Point& p1, const Point& p2) {
     if (p1.is_infinity) return p2;
     if (p2.is_infinity) return p1;
-    
     if (p1.x == p2.x && p1.y == p2.y) {
-        // Point doubling
+        // Point doubling (declare lambda outside the branches!)
         boost_bigint lambda = (3 * p1.x * p1.x) * inv_mod(2 * p1.y, P);
+        ...
+    } else if (p1.x == p2.x) {
+        // p1 == -p2: vertical line, result is the point at infinity
+        return Point{};
     } else {
         // Point addition
         boost_bigint lambda = (p2.y - p1.y) * inv_mod(p2.x - p1.x, P);
     }
-    
-    boost_bigint x3 = lambda * lambda - p1.x - p2.x;
-    boost_bigint y3 = lambda * (p1.x - x3) - p1.y;
-    
+    // ... compute x3, y3 with all arithmetic mod p
     return {x3 % P, y3 % P, false};
 }
+// (In the real implementation lambda is declared before the if/else.)
 ```
 
 ### Step 6: Implement Scalar Multiplication
@@ -537,20 +581,19 @@ y₃ = λ · (Gx − x₃) − Gy     mod p
 
 ## Summary
 
-You now have:
-1. ✅ The curve parameters (p, n, G)
-2. ✅ Field arithmetic (mod p)
-3. ✅ Scalar arithmetic (mod n)
-4. ✅ Point addition and doubling formulas
-5. ✅ Jacobian coordinates (avoid inversions)
-6. ✅ Scalar multiplication (double-and-add)
-7. ✅ ECDSA signing algorithm
-8. ✅ ECDSA verification algorithm
-9. ✅ Standards documents (SEC 2, RFC 6979, BIP 340)
-10. ✅ Implementation roadmap
+This tutorial covers:
+1. The curve parameters (p, n, G)
+2. Field arithmetic (mod p)
+3. Scalar arithmetic (mod n) — as a separate modulus; see the warning in §11
+4. Point addition and doubling formulas (affine coordinates)
+5. Jacobian coordinates — taught here, but not used in the current
+   implementation, which stays affine for clarity
+6. Scalar multiplication (double-and-add)
+7. ECDSA signing algorithm
+8. ECDSA verification algorithm
+9. Standards documents (SEC 2, SEC 1, FIPS 186-5, RFC 6979, BIP 66, BIP 62;
+   BIP 340 is Schnorr, not ECDSA — see §14)
+10. Implementation roadmap
 
-**Next step:** Create the tutorial file and start coding! Would you like me to:
-1. Create the full markdown tutorial in your workspace?
-2. Write a specific code example (e.g., field arithmetic)?
-3. Set up the CMakeLists.txt for your project?
-4. Find any additional references?
+Implementation status lives in the project `README.md`; this document is
+the teaching material, not a claim that every section above is built.
