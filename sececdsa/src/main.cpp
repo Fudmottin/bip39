@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+#include "ecdsa.hpp"
+#include "field.hpp"
+#include "point.hpp"
+
 namespace {
 
 constexpr std::size_t sha256_size{32};
@@ -22,7 +26,7 @@ using Digest = std::array<unsigned char, sha256_size>;
 
 struct ProgramOptions {
    ProgramOptions()
-   : show_help{false} {}
+      : show_help{false} {}
 
    bool show_help;
 };
@@ -101,6 +105,50 @@ int main(int argc, char* argv[]) try {
    if (options.show_help) {
       print_help(argv[0]);
       return 0;
+   }
+
+   // Demonstrate field arithmetic using Boost multiprecision
+   //
+   // Example: compute (Gx + Gx) mod p using the field module
+   {
+      sececdsa::boost_bigint a = sececdsa::GX;
+      sececdsa::boost_bigint b = sececdsa::GX;
+      sececdsa::boost_bigint sum = sececdsa::add_mod(a, b);
+
+      std::cout << "Field arithmetic demo:\n";
+      std::cout << "  Gx = " << a << "\n";
+      std::cout << "  Gx + Gx mod p = " << sum << "\n";
+      std::cout << "  (Gx + Gx) mod p == 2*Gx mod p: "
+                << (sum == (2 * a) % sececdsa::P) << "\n";
+
+      // Example: modular inverse of Gx
+      try {
+         sececdsa::boost_bigint inv = sececdsa::inv_mod(a, sececdsa::P);
+         std::cout << "  Gx^-1 mod p = " << inv << "\n";
+         std::cout << "  Gx * Gx^-1 mod p = " << sececdsa::mul_mod(a, inv)
+                   << " (should be 1)\n";
+      } catch (const std::exception& e) {
+         std::cerr << "Field inverse error: " << e.what() << "\n";
+      }
+   }
+
+   // Demonstrate point addition: compute 2*G
+   {
+      sececdsa::Point G{sececdsa::GX, sececdsa::GY};
+      sececdsa::Point twoG = sececdsa::double_point(G);
+      std::cout << "\nPoint arithmetic demo:\n";
+      std::cout << "  G = (" << G.x << ", " << G.y << ")\n";
+      std::cout << "  2*G = (" << twoG.x << ", " << twoG.y << ")\n";
+      std::cout << "  2*G on curve: " << sececdsa::is_on_curve(twoG) << "\n";
+   }
+
+   // Demonstrate scalar multiplication: compute 10*G
+   {
+      sececdsa::Point G{sececdsa::GX, sececdsa::GY};
+      sececdsa::boost_bigint k{10};
+      sececdsa::Point tenG = sececdsa::scalar_mult(G, k);
+      std::cout << "\n  10*G = (" << tenG.x << ", " << tenG.y << ")\n";
+      std::cout << "  10*G on curve: " << sececdsa::is_on_curve(tenG) << "\n";
    }
 
    return 0;
