@@ -25,6 +25,11 @@ Point add_points(const Point& p1, const Point& p2) {
       lambda =
          mul_mod(add_mod(mul_mod(3, mul_mod(p1.x, p1.x)), 0), // 3*x^2 + a, a=0
                  inv_mod(mul_mod(2, p1.y), P));
+   } else if (p1.x == p2.x) {
+      // p1 == -p2: the joining line is vertical, so the sum is the
+      // point at infinity. (Without this branch the denominator
+      // p2.x - p1.x would be zero and inv_mod would throw.)
+      return Point{0, 0, true};
    } else {
       // Point addition (p1 != p2, not vertically aligned)
       lambda = mul_mod(sub_mod(p2.y, p1.y), inv_mod(sub_mod(p2.x, p1.x), P));
