@@ -65,6 +65,9 @@ Point double_point(const Point& pt) {
 }
 
 Point scalar_mult(const Point& pt, const boost_bigint& k) {
+   if (k < 0) {
+      throw std::invalid_argument{"Scalar must be non-negative"};
+   }
    if (k == 0 || pt.infinity) {
       return Point{0, 0, true};
    }

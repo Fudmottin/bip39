@@ -1,5 +1,5 @@
-#ifndef SECECDSA_ECDSA_H
-#define SECECDSA_ECDSA_H
+#ifndef SECECDSA_ECDSA_HPP
+#define SECECDSA_ECDSA_HPP
 
 #include "field.hpp"
 #include "point.hpp"
@@ -31,4 +31,4 @@ inline void clear_signature(Signature& sig) {
 
 } // namespace sececdsa
 
-#endif // SECECDSA_ECDSA_H
+#endif // SECECDSA_ECDSA_HPP

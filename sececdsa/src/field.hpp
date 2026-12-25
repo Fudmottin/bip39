@@ -55,6 +55,26 @@ inline boost_bigint mul_mod(const boost_bigint& a, const boost_bigint& b) {
 /** Check if a field element is zero */
 inline bool is_zero(const boost_bigint& a) { return a == 0; }
 
+// Scalar arithmetic modulo the group order n. These are distinct from the
+// mod-p operations above: point coordinates reduce mod p, scalars (d, k,
+// r, s, u1, u2) reduce mod n. Inputs are reduced first, so callers may
+// pass unreduced values (e.g. a 256-bit message hash).
+inline boost_bigint scalar_add(const boost_bigint& a, const boost_bigint& b) {
+   return ((a % N) + (b % N)) % N;
+}
+
+inline boost_bigint scalar_sub(const boost_bigint& a, const boost_bigint& b) {
+   boost_bigint result = (a % N) - (b % N);
+   if (result < 0) {
+      result += N;
+   }
+   return result;
+}
+
+inline boost_bigint scalar_mul(const boost_bigint& a, const boost_bigint& b) {
+   return ((a % N) * (b % N)) % N;
+}
+
 } // namespace sececdsa
 
 #endif // SECECDSA_FIELD_HPP

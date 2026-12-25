@@ -11,7 +11,9 @@ struct Point {
    bool infinity;
 
    Point()
-      : infinity{true} {}
+      : x{0}
+      , y{0}
+      , infinity{true} {}
    Point(const boost_bigint& x, const boost_bigint& y)
       : x{x}
       , y{y}

@@ -40,5 +40,38 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
    )
 endif()
 
+# Tests (CTest): run with `ctest --test-dir build-debug`
+# Dependency-free test executable; add new add_test() entries as
+# features land (e.g. field / point / ecdsa split tests).
+enable_testing()
+add_executable(sececdsa_tests
+   tests/test_sececdsa.cpp
+   src/field.cpp
+   src/point.cpp
+   src/ecdsa.cpp
+)
+
+target_compile_features(sececdsa_tests PRIVATE cxx_std_23)
+
+# Headers live in src/; linking Boost::program_options also supplies the
+# Boost include directories (multiprecision itself is header-only).
+target_include_directories(sececdsa_tests PRIVATE src)
+target_link_libraries(sececdsa_tests PRIVATE Boost::program_options)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+   target_compile_options(sececdsa_tests PRIVATE
+      -Wall
+      -Wextra
+      -Wpedantic
+      -Wconversion
+      -Wsign-conversion
+      -Wshadow
+      -Wnon-virtual-dtor
+      -Wold-style-cast
+   )
+endif()
+
+add_test(NAME sececdsa_tests COMMAND sececdsa_tests)
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
