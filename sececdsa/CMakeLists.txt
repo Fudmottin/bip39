@@ -11,6 +11,7 @@ add_executable(sececdsa
    src/main.cpp
    src/field.cpp
    src/point.cpp
+   src/jacobian.cpp
    src/ecdsa.cpp
 )
 
@@ -69,6 +70,12 @@ add_sececdsa_test(point_tests
    tests/test_point.cpp
    src/field.cpp
    src/point.cpp)
+
+add_sececdsa_test(jacobian_tests
+   tests/test_jacobian.cpp
+   src/field.cpp
+   src/point.cpp
+   src/jacobian.cpp)
 
 add_sececdsa_test(ecdsa_tests
    tests/test_ecdsa.cpp
