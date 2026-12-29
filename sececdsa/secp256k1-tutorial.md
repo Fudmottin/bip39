@@ -464,7 +464,7 @@ All links above were checked and resolve (not 404).
 ## 16. Step-by-Step Implementation Plan
 
 ### Step 1: Set Up Your Project
-Your skeleton at `/Users/david/Projects/cpp/bip39/sececdsa/` already has:
+Your skeleton at `~/Projects/cpp/bip39/sececdsa/` already has:
 - `CMakeLists.txt` (uses Boost program_options + OpenSSL Crypto)
 - `build.sh` (debug/release build helper)
 - `src/main.cpp` (skeleton with OpenSSL randomness)
