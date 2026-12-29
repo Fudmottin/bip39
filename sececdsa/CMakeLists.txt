@@ -41,37 +41,40 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 # Tests (CTest): run with `ctest --test-dir build-debug`
-# Dependency-free test executable; add new add_test() entries as
-# features land (e.g. field / point / ecdsa split tests).
+# One executable per module, so a failure names the subsystem.
+# Each links only the sources it exercises; test_util.hpp is the
+# shared dependency-free check harness.
 enable_testing()
-add_executable(sececdsa_tests
-   tests/test_sececdsa.cpp
+
+function(add_sececdsa_test name)
+   add_executable(${name} ${ARGN})
+   target_compile_features(${name} PRIVATE cxx_std_23)
+   # Headers live in src/; linking Boost::program_options also supplies
+   # the Boost include directories (multiprecision itself is header-only).
+   target_include_directories(${name} PRIVATE src)
+   target_link_libraries(${name} PRIVATE Boost::program_options)
+   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+      target_compile_options(${name} PRIVATE
+         -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
+         -Wshadow -Wnon-virtual-dtor -Wold-style-cast)
+   endif()
+   add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+add_sececdsa_test(field_tests
+   tests/test_field.cpp
+   src/field.cpp)
+
+add_sececdsa_test(point_tests
+   tests/test_point.cpp
+   src/field.cpp
+   src/point.cpp)
+
+add_sececdsa_test(ecdsa_tests
+   tests/test_ecdsa.cpp
    src/field.cpp
    src/point.cpp
-   src/ecdsa.cpp
-)
-
-target_compile_features(sececdsa_tests PRIVATE cxx_std_23)
-
-# Headers live in src/; linking Boost::program_options also supplies the
-# Boost include directories (multiprecision itself is header-only).
-target_include_directories(sececdsa_tests PRIVATE src)
-target_link_libraries(sececdsa_tests PRIVATE Boost::program_options)
-
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-   target_compile_options(sececdsa_tests PRIVATE
-      -Wall
-      -Wextra
-      -Wpedantic
-      -Wconversion
-      -Wsign-conversion
-      -Wshadow
-      -Wnon-virtual-dtor
-      -Wold-style-cast
-   )
-endif()
-
-add_test(NAME sececdsa_tests COMMAND sececdsa_tests)
+   src/ecdsa.cpp)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
